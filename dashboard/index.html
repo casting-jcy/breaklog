@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JCY Casting – Inspector Break Dashboard</title>
+<link rel="icon" href="https://casting-jcy.github.io/caster-status/icon.png">
+<meta name="robots" content="noindex, nofollow">
+<style>
+  :root {
+    --bg: #f2f4f7; --card: #ffffff; --ink: #1d2733; --muted: #667085; --line: #e3e7ee;
+    --brand: #1f3b5c; --ok: #15803d; --ok-bg: #dcfce7; --ng: #c81e1e; --ng-bg: #fde8e8;
+    --warn: #b45309; --warn-bg: #fff4d6; --sel: #1f6feb; --sel-bg: #e7f0ff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 14px 16px 40px; }
+  header.top { background: var(--brand); color: #fff; }
+  header.top .wrap { padding-top: 12px; padding-bottom: 12px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  header.top img { width: 34px; height: 34px; border-radius: 7px; background: #fff; }
+  header.top h1 { font-size: 18px; margin: 0; flex: 1 1 auto; }
+  header.top h1 small { display: block; font-weight: 400; font-size: 12px; opacity: .8; }
+  header.top a.log { color: #fff; border: 1px solid rgba(255,255,255,.6); border-radius: 8px; padding: 7px 12px; text-decoration: none; font-weight: 600; white-space: nowrap; }
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .filters > b { font-size: 13px; color: var(--muted); min-width: 52px; }
+  .chip { border: 1.5px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 13px; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; }
+  .chip.on { border-color: var(--sel); background: var(--sel-bg); color: var(--sel); }
+  select, input { font: inherit; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); }
+  .period { color: var(--muted); font-size: 13px; margin: 2px 0 12px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .kpi { background: var(--card); border-radius: 12px; padding: 12px 14px; box-shadow: 0 1px 2px rgba(16,24,40,.08); }
+  .kpi .l { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
+  .kpi .v { font-size: 24px; font-weight: 800; margin-top: 2px; }
+  .kpi .s { font-size: 12px; color: var(--muted); }
+  .kpi.bad .v { color: var(--ng); } .kpi.good .v { color: var(--ok); } .kpi.warn .v { color: var(--warn); }
+  .tabs { display: flex; gap: 4px; border-bottom: 2px solid var(--line); margin-bottom: 14px; overflow-x: auto; }
+  .tab { background: none; border: 0; padding: 10px 14px; font: inherit; font-weight: 700; color: var(--muted); cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px; white-space: nowrap; }
+  .tab.on { color: var(--brand); border-bottom-color: var(--brand); }
+  .card { background: var(--card); border-radius: 12px; padding: 14px; box-shadow: 0 1px 2px rgba(16,24,40,.08); margin-bottom: 14px; }
+  .card h2 { font-size: 15px; margin: 0 0 10px; color: var(--brand); }
+  .card h2 small { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 6px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+  .grid .card { margin-bottom: 0; }
+  .tw { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; }
+  th { background: var(--brand); color: #fff; text-align: left; padding: 7px 8px; font-size: 12px; white-space: nowrap; }
+  th.sort { cursor: pointer; } th.sort:after { content: ' ⇅'; opacity: .5; }
+  td { border-bottom: 1px solid var(--line); padding: 7px 8px; font-size: 13px; vertical-align: top; }
+  tr:hover td { background: #fafbfc; }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+  .tag.OK { color: var(--ok); background: var(--ok-bg); } .tag.NG { color: var(--ng); background: var(--ng-bg); }
+  .tag.W { color: #92400e; background: #fef3c7; } .tag.G { color: #667085; background: #eef0f3; }
+  .ng { color: var(--ng); font-weight: 700; } .muted { color: var(--muted); }
+  .corr { color: var(--warn); font-weight: 700; }
+  .btn { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 5px 10px; font: inherit; font-weight: 600; cursor: pointer; color: var(--brand); }
+  .bar { display: grid; grid-template-columns: 110px 1fr 120px; gap: 8px; align-items: center; margin: 6px 0; font-size: 13px; }
+  .bar .t { height: 14px; background: #eef1f5; border-radius: 7px; overflow: hidden; }
+  .bar .f { height: 100%; border-radius: 7px; }
+  .bar .n { text-align: right; white-space: nowrap; }
+  .bar .lb { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cols { display: flex; align-items: flex-end; gap: 4px; height: 160px; border-bottom: 1px solid var(--line); padding-top: 18px; }
+  .cols .c { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; min-width: 0; height: 100%; }
+  .cols .c .b { width: 70%; max-width: 34px; background: var(--ng); border-radius: 4px 4px 0 0; }
+  .cols .c .p { font-size: 10px; color: var(--muted); }
+  .xl { display: flex; gap: 4px; font-size: 10px; color: var(--muted); }
+  .xl span { flex: 1; text-align: center; overflow: hidden; white-space: nowrap; }
+  .outnow { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+  .outnow div { border: 1px solid var(--line); border-left: 5px solid var(--warn); border-radius: 10px; padding: 8px 10px; }
+  .outnow div.over { border-left-color: var(--ng); }
+  .outnow b { display: block; }
+  .empty { text-align: center; color: var(--muted); padding: 30px 10px; }
+  .msg { text-align: center; padding: 60px 16px; color: var(--muted); font-size: 15px; }
+  .msg.err { color: var(--ng); }
+  .hidden { display: none !important; }
+  @media (max-width: 600px) { .bar { grid-template-columns: 80px 1fr 96px; } .kpi .v { font-size: 20px; } }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <img src="https://casting-jcy.github.io/caster-status/icon.png" alt="JCY">
+  <h1>JCY Casting – Inspector Break Dashboard<small id="sub">Read-only · break scans, overstay &amp; missing scans</small></h1>
+  <a class="log" href="https://casting-jcy.github.io/breaklog/?page=board" target="_blank">Live Board</a>
+  <a class="log" href="https://casting-jcy.github.io/breaklog/?page=report" target="_blank">Daily Sheet</a>
+</div></header>
+
+<div class="wrap">
+  <div id="msg" class="msg">Loading dashboard…</div>
+  <div id="main" class="hidden">
+    <div class="filters"><b>Period</b><span id="presets"></span>
+      <label class="muted" style="font-size:13px">Shift date <input type="date" id="fDate"></label></div>
+    <div class="filters"><b>Block</b><span id="fBlock"></span></div>
+    <div class="filters"><b>Shift</b><span id="fShift"></span>
+      <b style="margin-left:10px">Section</b><select id="fSec"></select></div>
+    <div class="period" id="period"></div>
+    <div class="kpis" id="kpis"></div>
+    <div class="tabs" id="tabs"></div>
+    <div id="tabBody"></div>
+  </div>
+</div>
+
+<script>
+// ───────── helpers ─────────
+const API = 'https://script.google.com/macros/s/AKfycbwTPKjr5UOgN7nU5VW6THUC6GsevksqPGXRaQB1wO6LlOWgWgBx_yF1v44Xb2jOXYldCw/exec';
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const fmtD = ymd => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd || ''); return m ? m[3] + '-' + MON[+m[2] - 1] + '-' + m[1] : (ymd || ''); };
+const addDays = (ymd, n) => { const d = new Date(ymd + 'T12:00:00'); d.setDate(d.getDate() + n);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const pct = (n, d) => d ? (Math.round(n / d * 1000) / 10).toFixed(1) + '%' : '–';
+const nat = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
+async function apiGet(params) {
+  const r = await fetch(API + '?' + new URLSearchParams(params).toString(), { credentials: 'omit', redirect: 'follow' });
+  if (!r.ok) throw new Error('Server error (' + r.status + '). Please try again.');
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || 'Request failed');
+  return j;
+}
+const isOver = r => /^OVERSTAY/.test(r.flag);
+const overMin = r => isOver(r) ? (parseInt(String(r.flag).replace(/\D+/g, ''), 10) || 0) : 0;
+const done = r => r.out && r.in;
+const brkKey = r => r.shift + ' ' + r.brk;
+
+// ───────── state ─────────
+const D = { preset: 'today', date: '', from: '', to: '', data: null, tab: 'logs', block: 'All', shift: 'All', sec: 'All',
+  q: '', prob: false, sort: { k: 'sd', dir: -1 }, memo: {} };
+const PRESETS = [['today', 'Today'], ['y', 'Yesterday'], ['7d', '7 days'], ['1m', '1 month'], ['6m', '6 months']];
+let loadNo = 0, timer = null;
+
+(function start() {
+  const p = Object.fromEntries(new URLSearchParams(location.search));
+  // ?embed=1: shown as the Dashboard tab of the app's Break Report page → no header, tell the page our height
+  if (p.embed === '1' && window.parent !== window) {
+    document.querySelector('header.top').classList.add('hidden');
+    document.querySelectorAll('.wrap')[1].style.padding = '0 0 10px';
+    document.body.style.background = 'transparent';
+    let last = 0;
+    // body height (not scrollHeight of the page) so the frame can also shrink
+    const send = () => { const h = Math.ceil(document.body.getBoundingClientRect().height); if (h !== last) { last = h; window.parent.postMessage({ ibl_h: h }, '*'); } };
+    new ResizeObserver(send).observe(document.body);
+    setInterval(send, 1000);
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(p.date || '')) { D.preset = 'date'; D.date = p.date; }
+  if (p.block) D.block = String(p.block).toUpperCase();
+  load();
+})();
+
+function rangeFor(today) {
+  if (D.preset === 'date' && D.date) return [D.date, D.date];
+  if (D.preset === 'y') return [addDays(today, -1), addDays(today, -1)];
+  if (D.preset === '7d') return [addDays(today, -6), today];
+  if (D.preset === '1m') return [addDays(today, -29), today];
+  if (D.preset === '6m') return [addDays(today, -182), today];
+  return [today, today];
+}
+function showMsg(t, err) { $('msg').textContent = t; $('msg').className = 'msg' + (err ? ' err' : ''); $('msg').classList.remove('hidden'); $('main').classList.add('hidden'); }
+
+async function load(silent) {
+  const no = ++loadNo;
+  // shift date: before 08:00 belongs to the previous day (same rule as the app)
+  const n = new Date(Date.now() - 8 * 3600000);
+  const local = n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0');
+  [D.from, D.to] = rangeFor(D.data ? D.data.today : local);
+  if (D.data) { if (!silent) $('period').textContent = 'Loading…'; } else showMsg('Loading dashboard…');
+  try {
+    const ck = D.from + '|' + D.to, hit = D.memo[ck];
+    let data = !silent && hit && Date.now() - hit.at < 60000 ? hit.data : null;
+    if (!data) {
+      data = await apiGet({ api: 'dash', from: D.from, to: D.to });
+      data.records = data.rows.map(a => { const o = {}; data.fields.forEach((f, i) => { o[f] = a[i]; }); return o; });
+      delete data.rows;
+      D.memo[ck] = { at: Date.now(), data: data };
+    }
+    if (no !== loadNo) return;
+    D.data = data;
+    $('msg').classList.add('hidden'); $('main').classList.remove('hidden');
+    render();
+  } catch (e) { if (no === loadNo && !silent) showMsg((e && e.message) || String(e), true); }
+  // keep "today" live: refresh every minute while the period includes today
+  clearTimeout(timer);
+  if (D.data && D.to >= D.data.today) timer = setTimeout(() => load(true), 60000);
+}
+
+function recs() {
+  return D.data.records.filter(r => (D.block === 'All' || r.block === D.block) && (D.shift === 'All' || r.shift === D.shift) &&
+    (D.sec === 'All' || r.section === D.sec));
+}
+
+// ───────── render ─────────
+function chips(el, list, cur, set) {
+  $(el).innerHTML = list.map(([v, l]) => '<button class="chip' + (v === cur ? ' on' : '') + '" data-v="' + esc(v) + '">' + esc(l) + '</button>').join(' ');
+  $(el).querySelectorAll('.chip').forEach(b => b.onclick = () => set(b.dataset.v));
+}
+function render() {
+  const d = D.data;
+  chips('presets', PRESETS, D.preset, v => { D.preset = v; load(); });
+  $('fDate').value = D.preset === 'date' ? D.date : ''; $('fDate').max = d.today;
+  $('fDate').onchange = e => { if (!e.target.value) return; D.preset = 'date'; D.date = e.target.value; load(); };
+  chips('fBlock', [['All', 'All']].concat(d.blocks.map(b => [b, 'Block ' + b])), D.block, v => { D.block = v; render(); });
+  chips('fShift', [['All', 'All'], ['DAY', 'Day'], ['NIGHT', 'Night']], D.shift, v => { D.shift = v; render(); });
+  $('fSec').innerHTML = '<option value="All">All sections</option>' + d.sections.map(s => '<option' + (s === D.sec ? ' selected' : '') + '>' + esc(s) + '</option>').join('');
+  $('fSec').onchange = e => { D.sec = e.target.value; render(); };
+
+  const l = recs();
+  $('period').textContent = 'Shift date ' + (d.from === d.to ? fmtD(d.from) : fmtD(d.from) + ' to ' + fmtD(d.to)) +
+    ' · Day 08:00–20:00 + Night 20:00–08:00 · overstay = break time + ' + d.grace + ' min grace · updated ' + d.now.slice(11);
+
+  const fin = l.filter(done), over = l.filter(isOver), noIn = l.filter(r => r.flag === 'NO IN' || r.flag === 'NO OUT');
+  const out = l.filter(r => r.outNow), od = out.filter(r => r.overdue);
+  const people = new Set(l.map(r => r.id));
+  const reg = d.registered.filter(x => (D.block === 'All' || x[1] === D.block) && (D.sec === 'All' || x[2] === D.sec)).length;
+  const avg = fin.length ? Math.round(fin.reduce((a, r) => a + (Number(r.min) || 0), 0) / fin.length) : 0;
+  const k = (lb, v, sub, cls) => '<div class="kpi ' + (cls || '') + '"><div class="l">' + lb + '</div><div class="v">' + v + '</div><div class="s">' + sub + '</div></div>';
+  $('kpis').innerHTML =
+    k('Breaks recorded', l.length, fin.length + ' completed (OUT + IN)') +
+    k('Inspectors', people.size, 'of ' + reg + ' registered') +
+    k('On break now', out.length, od.length ? od.length + ' overdue' : 'none overdue', od.length ? 'bad' : out.length ? 'warn' : '') +
+    k('Overstay', over.length, pct(over.length, fin.length) + ' of completed breaks', over.length ? 'bad' : 'good') +
+    k('Overstay minutes', over.reduce((a, r) => a + overMin(r), 0), 'total extra minutes', over.length ? 'bad' : '') +
+    k('Missing scan', noIn.length, 'no IN / no OUT', noIn.length ? 'warn' : 'good') +
+    k('Avg break', fin.length ? avg + ' min' : '–', 'completed breaks') +
+    k('Corrected', l.filter(r => r.corrected).length, 'by leader');
+
+  const tabs = [['logs', 'Break Logs (' + l.length + ')'], ['ana', 'Overstay Analytics'], ['ins', 'Inspector Summary']];
+  $('tabs').innerHTML = tabs.map(([t, lb]) => '<button class="tab' + (D.tab === t ? ' on' : '') + '" data-t="' + t + '">' + esc(lb) + '</button>').join('');
+  $('tabs').querySelectorAll('.tab').forEach(b => b.onclick = () => { D.tab = b.dataset.t; render(); });
+  $('tabBody').innerHTML = (out.length ? outNowHtml(out) : '') + (!l.length ? '<div class="card empty">No break scans for this period.</div>'
+    : D.tab === 'logs' ? logsHtml(l) : D.tab === 'ana' ? anaHtml(l) : insHtml(l));
+  if (D.tab === 'logs' && l.length) wireLogs();
+}
+
+function outNowHtml(out) {
+  return '<div class="card"><h2>On break now <small>refreshes every minute</small></h2><div class="outnow">' +
+    out.sort((a, b) => b.min - a.min).map(r => '<div class="' + (r.overdue ? 'over' : '') + '"><b>' + esc(r.name) + '</b>' +
+      '<span class="muted">' + esc(r.block + ' · ' + r.section + ' · ' + r.brk) + '</span><br>out ' + esc(r.out) + ' · <b style="display:inline" class="' + (r.overdue ? 'ng' : '') + '">' + r.min + ' min</b>' +
+      (r.overdue ? ' <span class="tag NG">OVERDUE</span>' : '') + '</div>').join('') + '</div></div>';
+}
+
+function flagTag(r) {
+  if (r.outNow) return '<span class="tag W">' + (r.overdue ? 'OVERDUE' : 'ON BREAK') + '</span>';
+  if (!r.flag) return '<span class="tag OK">OK</span>';
+  return '<span class="tag ' + (isOver(r) || /NO /.test(r.flag) ? 'NG' : 'W') + '">' + esc(r.flag) + '</span>';
+}
+// ───────── tab 1: logs ─────────
+function logsHtml(l) {
+  const q = D.q.trim().toLowerCase();
+  let list = l.filter(r => (!D.prob || r.flag || r.overdue || r.corrected) &&
+    (!q || (r.name + ' ' + r.id + ' ' + r.section).toLowerCase().indexOf(q) >= 0));
+  const s = D.sort;
+  list = list.slice().sort((a, b) => {
+    const x = s.k === 'min' ? (Number(a.min) || 0) - (Number(b.min) || 0) : nat(a[s.k] || '', b[s.k] || '');
+    return (x || nat(a.sd + a.out, b.sd + b.out)) * s.dir;
+  });
+  const th = (k, lb) => '<th class="sort" data-k="' + k + '">' + lb + '</th>';
+  return '<div class="card"><div class="filters"><input id="q" placeholder="Search name / ID / section" value="' + esc(D.q) + '" style="min-width:220px">' +
+    '<label style="font-size:13px"><input type="checkbox" id="prob"' + (D.prob ? ' checked' : '') + '> Problems only (overstay, missing scan, corrected)</label>' +
+    '<span class="muted" style="font-size:12px">' + list.length + ' row(s)</span></div>' +
+    '<div class="tw"><table><tr>' + th('sd', 'Shift date') + th('shift', 'Shift') + th('brk', 'Break') + th('block', 'Block') + th('section', 'Section') +
+    th('id', 'ID') + th('name', 'Name') + th('out', 'Out') + th('in', 'In') + th('min', 'Min') + '<th>Result</th></tr>' +
+    list.map(r => '<tr><td>' + fmtD(r.sd) + '</td><td>' + esc(r.shift) + '</td><td>' + esc(r.brk) + '</td><td>' + esc(r.block) + '</td><td>' + esc(r.section) +
+      '</td><td>' + esc(r.id) + '</td><td>' + esc(r.name) + '</td><td>' + esc(r.out) + (r.corrected ? '<span class="corr" title="corrected by leader">*</span>' : '') +
+      '</td><td>' + esc(r.in) + '</td><td class="' + (isOver(r) ? 'ng' : '') + '">' + (r.outNow ? '<i>' + r.min + '…</i>' : esc(r.min)) + '</td><td>' + flagTag(r) + '</td></tr>').join('') +
+    '</table></div><div class="muted" style="font-size:12px;margin-top:6px"><span class="corr">*</span> corrected by leader</div></div>';
+}
+function wireLogs() {
+  $('q').oninput = e => { D.q = e.target.value; const pos = e.target.selectionStart; render(); $('q').focus(); $('q').setSelectionRange(pos, pos); };
+  $('prob').onchange = e => { D.prob = e.target.checked; render(); };
+  document.querySelectorAll('th.sort').forEach(t => t.onclick = () => {
+    const k = t.dataset.k; D.sort = { k: k, dir: D.sort.k === k ? -D.sort.dir : (k === 'min' ? -1 : 1) }; render();
+  });
+}
+
+// ───────── tab 2: analytics ─────────
+function bars(rows, color) {
+  const max = Math.max(1, ...rows.map(r => r.v));
+  return rows.map(r => '<div class="bar"><span class="lb" title="' + esc(r.l) + '">' + esc(r.l) + '</span><div class="t"><div class="f" style="width:' +
+    (r.v / max * 100) + '%;background:' + color + '"></div></div><span class="n">' + r.n + '</span></div>').join('') || '<div class="muted">No data.</div>';
+}
+function group(l, keyFn) {
+  const m = {};
+  l.forEach(r => { const k = keyFn(r); const g = m[k] || (m[k] = { k: k, n: 0, fin: 0, over: 0, overMin: 0, miss: 0, minSum: 0 });
+    g.n++; if (done(r)) { g.fin++; g.minSum += Number(r.min) || 0; } if (isOver(r)) { g.over++; g.overMin += overMin(r); }
+    if (r.flag === 'NO IN' || r.flag === 'NO OUT') g.miss++; });
+  return Object.keys(m).map(k => m[k]);
+}
+function anaHtml(l) {
+  const rate = (keyFn, label) => {
+    const g = group(l, keyFn).sort((a, b) => b.over / Math.max(1, b.fin) - a.over / Math.max(1, a.fin) || nat(a.k, b.k));
+    return '<div class="card"><h2>Overstay rate <small>' + label + '</small></h2>' +
+      bars(g.map(x => ({ l: x.k || '(none)', v: x.fin ? x.over / x.fin : 0, n: x.over + ' / ' + x.fin + ' · ' + pct(x.over, x.fin) })), 'var(--ng)') + '</div>';
+  };
+  // allowed vs actual average per break
+  const defs = D.data.breaks.filter(b => D.shift === 'All' || b.shift === D.shift);
+  const avgRows = defs.map(b => { const f = l.filter(r => r.shift === b.shift && r.brk === b.label && done(r));
+    const a = f.length ? f.reduce((s, r) => s + (Number(r.min) || 0), 0) / f.length : 0;
+    return { l: b.shift + ' ' + b.label, v: a, n: (f.length ? a.toFixed(1) : '–') + ' / ' + b.dur + ' min', over: a > b.dur }; });
+  const maxA = Math.max(1, ...avgRows.map(r => r.v), ...defs.map(b => b.dur));
+  const avgHtml = avgRows.map((r, i) => '<div class="bar"><span class="lb">' + esc(r.l) + '</span><div class="t"><div class="f" style="width:' + (r.v / maxA * 100) +
+    '%;background:' + (r.over ? 'var(--ng)' : 'var(--ok)') + '"></div></div><span class="n">' + r.n + '</span></div>').join('');
+  // daily trend of overstay count
+  let trend = '';
+  if (D.data.from !== D.data.to) {
+    const days = []; for (let x = D.data.from; x <= D.data.to; x = addDays(x, 1)) days.push(x);
+    const show = days.slice(-31);
+    const v = show.map(x => l.filter(r => r.sd === x && isOver(r)).length), mx = Math.max(1, ...v);
+    trend = '<div class="card"><h2>Daily overstay count <small>' + (days.length > 31 ? 'last 31 days of the period' : 'per shift date') + '</small></h2>' +
+      '<div class="cols">' + v.map((n, i) => '<div class="c" title="' + fmtD(show[i]) + ': ' + n + '"><span class="p">' + (n || '') + '</span><div class="b" style="height:' + (n / mx * 100) + '%"></div></div>').join('') + '</div>' +
+      '<div class="xl">' + show.map(x => '<span>' + x.slice(8) + '</span>').join('') + '</div></div>';
+  }
+  return trend + '<div class="grid">' + rate(r => r.section, 'by section') + rate(r => 'Block ' + r.block, 'by block') + rate(brkKey, 'by break') +
+    '<div class="card"><h2>Average break time <small>actual vs allowed · red = over</small></h2>' + (avgHtml || '<div class="muted">No data.</div>') + '</div></div>';
+}
+
+// ───────── tab 3: inspector summary ─────────
+function insHtml(l) {
+  const g = {};
+  l.forEach(r => { const x = g[r.id] || (g[r.id] = { id: r.id, name: r.name, block: r.block, section: r.section, n: 0, fin: 0, over: 0, overMin: 0, miss: 0, corr: 0, minSum: 0, days: new Set() });
+    x.n++; x.days.add(r.sd + r.shift); if (done(r)) { x.fin++; x.minSum += Number(r.min) || 0; }
+    if (isOver(r)) { x.over++; x.overMin += overMin(r); } if (r.flag === 'NO IN' || r.flag === 'NO OUT') x.miss++; if (r.corrected) x.corr++; });
+  const rows = Object.keys(g).map(k => g[k]).sort((a, b) => b.over - a.over || b.overMin - a.overMin || b.miss - a.miss || nat(a.name, b.name));
+  return '<div class="card"><h2>Inspector summary <small>most overstay first</small></h2><div class="tw"><table><tr><th>ID</th><th>Name</th><th>Block</th><th>Section</th>' +
+    '<th>Shifts</th><th>Breaks</th><th>Avg min</th><th>Overstay</th><th>Overstay min</th><th>Missing scan</th><th>Corrected</th></tr>' +
+    rows.map(x => '<tr><td>' + esc(x.id) + '</td><td>' + esc(x.name) + '</td><td>' + esc(x.block) + '</td><td>' + esc(x.section) + '</td><td>' + x.days.size +
+      '</td><td>' + x.n + '</td><td>' + (x.fin ? Math.round(x.minSum / x.fin) : '–') + '</td><td class="' + (x.over ? 'ng' : '') + '">' + x.over +
+      '</td><td class="' + (x.over ? 'ng' : '') + '">' + x.overMin + '</td><td class="' + (x.miss ? 'ng' : '') + '">' + x.miss + '</td><td>' + x.corr + '</td></tr>').join('') +
+    '</table></div></div>';
+}
+</script>
+</body>
+</html>
