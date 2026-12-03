@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Break Log – Scan</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/png" href="https://casting-jcy.github.io/caster-status/icon.png">
+<meta name="theme-color" content="#0f2a5f">
+<style>
+  :root { --navy:#0f2a5f; --navy2:#17397a; --green:#178148; --red:#c0392b; --amber:#d68910; --bg:#eef2f7; --card:#fff; --ink:#14213d; --muted:#5d6b82; --line:#dbe2ec; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:Arial, Helvetica, sans-serif; -webkit-tap-highlight-color:transparent; }
+  header { background:linear-gradient(160deg,var(--navy),var(--navy2)); color:#fff; padding:14px 16px; padding-top:calc(14px + env(safe-area-inset-top)); display:flex; align-items:center; gap:10px; }
+  header img { width:38px; height:38px; border-radius:8px; background:#fff; }
+  header h1 { margin:0; font-size:19px; } header p { margin:1px 0 0; font-size:12px; color:#c8d7e6; }
+  main { max-width:520px; margin:0 auto; padding:14px 12px 40px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; }
+  label { display:block; font-size:12px; font-weight:bold; color:var(--muted); margin:10px 0 4px; text-transform:uppercase; letter-spacing:.4px; }
+  input, select { width:100%; font-size:17px; padding:11px; border:1.5px solid var(--line); border-radius:10px; background:#fff; color:var(--ink); }
+  input:focus, select:focus { outline:none; border-color:var(--navy2); }
+  button { width:100%; font-size:17px; font-weight:bold; padding:13px 18px; border:0; border-radius:10px; background:var(--green); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.5; }
+  .msg { font-size:14px; margin-top:10px; min-height:18px; } .msg.err { color:var(--red); } .msg.ok { color:var(--green); }
+  .muted { color:var(--muted); font-size:13px; }
+  .result { border-radius:18px; padding:26px 18px; text-align:center; color:#fff; }
+  .result .big { font-size:44px; font-weight:bold; letter-spacing:1px; }
+  .result .name { font-size:22px; font-weight:bold; margin-bottom:6px; }
+  .result .line { font-size:18px; margin-top:8px; }
+  .result.out { background:var(--amber); } .result.in { background:var(--green); }
+  .result.dup { background:#5d6b82; } .result.bad { background:var(--red); }
+  .tick { font-size:56px; line-height:1; }
+  .warn { background:#fff4d6; border-color:#f0c36d; }
+  a.chrome { display:block; text-align:center; margin:10px 0; padding:12px; border-radius:10px; background:var(--green); color:#fff; font-weight:bold; text-decoration:none; }
+  .who { text-align:center; font-size:13px; color:var(--muted); margin-top:14px; }
+  .who a { color:var(--muted); }
+</style>
+</head>
+<body>
+<header><img src="https://casting-jcy.github.io/caster-status/icon.png" alt="JCY"><div><h1>Break Log</h1><p id="sub">Scanning…</p></div></header>
+<main id="m"><div class="card muted">Recording your scan…</div></main>
+<script>
+// Inspector scan page. Lives on GitHub Pages (first-party), so the phone's sign-in key in localStorage is kept
+// (inside the Apps Script frame phones often dropped it → "always need to login"). Talks to the web app with doPost.
+var API = 'https://script.google.com/macros/s/AKfycbwTPKjr5UOgN7nU5VW6THUC6GsevksqPGXRaQB1wO6LlOWgWgBx_yF1v44Xb2jOXYldCw/exec';
+var KEY = 'ibl_phone_key', NAME = 'ibl_phone_name', LASTID = 'ibl_last_id';
+var T = (new URLSearchParams(location.search).get('t') || '').replace(/[^0-9a-zA-Z._-]/g, '').slice(0, 40);
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
+function store(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
+function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function post(body) {
+  return fetch(API, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow', credentials: 'omit' })
+    .then(function (r) { if (!r.ok) throw new Error('Server error (' + r.status + '). Try again.'); return r.json(); });
+}
+function netErr(e) { return 'No connection to the server. Check internet / Wi-Fi and scan again. (' + (e && e.message || e) + ')'; }
+
+// ---- in-app viewer detection (Google Lens / scanner apps / WhatsApp...): those may forget the sign-in
+function inApp() {
+  var ua = navigator.userAgent || '';
+  var android = /Android/i.test(ua), ios = /iPhone|iPad|iPod/i.test(ua);
+  var app = /GSA\//.test(ua) ? 'the Google app / Lens' : /WhatsApp/i.test(ua) ? 'WhatsApp' :
+    /FBAN|FBAV|FB_IAB/.test(ua) ? 'Facebook' : /Instagram/i.test(ua) ? 'Instagram' :
+    /MicroMessenger/i.test(ua) ? 'WeChat' : /\bLine\//.test(ua) ? 'LINE' :
+    (android && /; wv\)/.test(ua)) ? 'a scanner app' : (ios && !/Safari\//.test(ua)) ? 'a scanner app' : '';
+  return app ? { app: app, android: android, ios: ios } : null;
+}
+function inAppBanner() {
+  var x = inApp();
+  if (!x) return '';
+  var h = '<div class="card warn"><b>⚠ Opened inside ' + esc(x.app) + '</b><div style="font-size:14px;margin-top:4px">It may forget your sign-in.</div>';
+  if (x.android) {
+    var intent = 'intent://' + location.href.replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;end';
+    h += '<a class="chrome" href="' + esc(intent) + '">Open in Chrome</a><div style="font-size:13.5px"><b>Next time, scan with Chrome:</b> open Chrome → tap the <b>camera icon</b> in the search bar → point at the QR.</div>';
+  } else if (x.ios) {
+    h += '<div style="font-size:13.5px;margin-top:6px"><b>Next time:</b> scan with the normal <b>Camera</b> app, so it opens in Safari.</div>';
+  }
+  return h + '</div>';
+}
+
+function start() {
+  if (!T) { $('sub').textContent = ''; $('m').innerHTML = '<div class="card">Scan the QR on the office screen with your phone camera to record your break.</div>' + whoLine(); wireSignout(); return; }
+  var key = load(KEY);
+  if (!key) return showRegister();
+  post({ action: 'scan', t: T, key: key }).then(function (r) {
+    if (!r.ok && r.code === 'register') { store(KEY, null); store(NAME, null); return showRegister('Please sign in again on this phone.'); }
+    showResult(r);
+  }).catch(function (e) { showResult({ ok: false, msg: netErr(e) }); });
+}
+
+function showRegister(note) {
+  $('sub').textContent = 'Sign in';
+  $('m').innerHTML = inAppBanner() + '<div class="card"><b>Sign in on this phone</b><div class="muted">Enter your employee ID and PIN. You only do this once per phone. Next time just scan.</div>' +
+    (note ? '<div class="msg err">' + esc(note) + '</div>' : '') +
+    '<label>Employee ID</label><input id="rid" autocomplete="username" autocapitalize="characters" value="' + esc(load(LASTID) || '') + '">' +
+    '<label>PIN (4–8 digits)</label><input id="rpin" type="password" inputmode="numeric" autocomplete="current-password">' +
+    '<div id="rnew" style="display:none"><div class="msg ok"><b>New here?</b> Fill in the rest to register.</div>' +
+    '<label>Name</label><input id="rname" autocomplete="name" autocapitalize="words">' +
+    '<label>Block</label><select id="rblk"><option value="">Loading…</option></select>' +
+    '<label>Section</label><select id="rsec"><option value="">Loading…</option></select>' +
+    '<label>Type the PIN again</label><input id="rpin2" type="password" inputmode="numeric" autocomplete="new-password"></div>' +
+    '<div style="margin-top:14px"><button id="rgo">Continue &amp; record</button></div><div id="rmsg" class="msg"></div>' +
+    '<p class="muted">Remember your PIN: you need it on a new phone. Scan with the phone camera (iPhone) or Chrome (Android).</p></div>';
+  var isNew = false;
+  if ($('rid').value) $('rpin').focus(); else $('rid').focus();
+  function lists() {
+    post({ action: 'sections' }).then(function (r) {
+      $('rsec').innerHTML = '<option value="">— pick your section —</option>' + (r.sections || []).map(function (s) { return '<option>' + esc(s) + '</option>'; }).join('');
+      $('rblk').innerHTML = '<option value="">— pick your block —</option>' + (r.blocks || ['F', 'H']).map(function (s) { return '<option value="' + esc(s) + '">Block ' + esc(s) + '</option>'; }).join('');
+    }).catch(function () { $('rsec').innerHTML = $('rblk').innerHTML = '<option value="">Could not load. Reload the page.</option>'; });
+  }
+  $('rid').oninput = function () { if (isNew) { isNew = false; $('rnew').style.display = 'none'; $('rgo').innerHTML = 'Continue &amp; record'; } };
+  $('rpin').onkeydown = function (e) { if (e.key === 'Enter' && !isNew) $('rgo').click(); };
+  $('rgo').onclick = function () {
+    var b = this, msg = $('rmsg');
+    msg.className = 'msg err';
+    if (!$('rid').value.trim()) { msg.textContent = 'Enter your employee ID.'; return; }
+    if (!/^\d{4,8}$/.test($('rpin').value.trim())) { msg.textContent = 'PIN must be 4 to 8 digits.'; return; }
+    var d = { id: $('rid').value, pin: $('rpin').value, ua: navigator.userAgent || '' };
+    if (isNew) {
+      if (!$('rname').value.trim()) { msg.textContent = 'Enter your name.'; return; }
+      if (!$('rblk').value) { msg.textContent = 'Pick your block.'; return; }
+      if (!$('rsec').value) { msg.textContent = 'Pick your section.'; return; }
+      if ($('rpin').value.trim() !== $('rpin2').value.trim()) { msg.textContent = 'The two PINs are not the same.'; return; }
+      d.name = $('rname').value; d.block = $('rblk').value; d.section = $('rsec').value;
+    }
+    b.disabled = true; msg.className = 'msg'; msg.textContent = 'Checking…';
+    post({ action: 'register', t: T, d: d }).then(function (r) {
+      b.disabled = false;
+      if (!r.ok && r.code === 'new') {
+        isNew = true; $('rnew').style.display = ''; $('rgo').innerHTML = 'Register &amp; record';
+        msg.textContent = ''; lists(); $('rname').focus(); return;
+      }
+      if (!r.ok) { msg.className = 'msg err'; msg.textContent = r.msg; return; }
+      store(KEY, r.key); store(NAME, r.name); store(LASTID, r.id || $('rid').value.trim().toUpperCase());
+      showResult(r.scan);
+    }).catch(function (e) { b.disabled = false; msg.className = 'msg err'; msg.textContent = netErr(e); });
+  };
+}
+
+function showResult(r) {
+  var h;
+  $('sub').textContent = 'Inspector break scan';
+  if (r.ok && r.dup) {
+    h = '<div class="result dup"><div class="name">' + esc(r.name) + '</div><div class="big">' + esc(r.type) + ' ✓</div>' +
+      '<div class="line">' + esc(r.label) + ' already recorded at ' + esc(r.time) + '</div></div>';
+  } else if (r.ok) {
+    var cls = r.type === 'OUT' ? 'out' : 'in';
+    var line = r.type === 'OUT' ? 'Be back by <b>' + esc(r.backBy) + '</b> (' + r.dur + ' min)' : 'Break time: <b>' + esc(r.minutes) + ' min</b>';
+    h = '<div class="result ' + cls + '"><div class="tick">✓</div><div class="name">' + esc(r.name) + '</div>' +
+      '<div class="big">' + esc(r.label) + ' ' + esc(r.type) + '</div><div class="big" style="font-size:34px">' + esc(r.time) + '</div>' +
+      '<div class="line">' + line + '</div>' + (r.flag ? '<div class="line"><b>⚠ ' + esc(r.flag) + '</b></div>' : '') + '</div>';
+  } else {
+    h = '<div class="result ' + (r.code === 'signedin' ? 'dup' : 'bad') + '">' + (r.name ? '<div class="name">' + esc(r.name) + '</div>' : '') +
+      '<div class="line" style="font-size:20px">' + esc(r.msg || 'Not recorded') + '</div></div>';
+  }
+  $('m').innerHTML = h + '<p class="muted" style="text-align:center">You can close this page.</p>' + inAppBanner() + whoLine();
+  wireSignout();
+}
+function wireSignout() {
+  var so = $('signout'); if (so) so.onclick = function (e) { e.preventDefault(); if (confirm('Sign out on this phone?')) { store(KEY, null); store(NAME, null); location.reload(); } };
+}
+function whoLine() {
+  var n = load(NAME);
+  return n ? '<div class="who">This phone: <b>' + esc(n) + '</b> · <a href="#" id="signout">not you? sign out</a></div>' : '';
+}
+start();
+</script>
+</body>
+</html>
