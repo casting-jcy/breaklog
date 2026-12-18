@@ -91,6 +91,8 @@
     <div class="filters"><b>Block</b><span id="fBlock"></span></div>
     <div class="filters"><b>Shift</b><span id="fShift"></span>
       <b style="margin-left:10px">Section</b><select id="fSec"></select></div>
+    <div class="filters"><b>Inspector</b><input id="fWho" list="whoList" placeholder="Type name or ID" autocomplete="off" style="min-width:240px">
+      <datalist id="whoList"></datalist><button class="chip" id="fWhoX" type="button">Clear</button></div>
     <div class="period" id="period"></div>
     <div class="kpis" id="kpis"></div>
     <div class="tabs" id="tabs"></div>
@@ -123,7 +125,7 @@ const brkKey = r => r.shift + ' ' + r.brk;
 
 // ───────── state ─────────
 const D = { preset: 'today', date: '', from: '', to: '', data: null, tab: 'logs', block: 'All', shift: 'All', sec: 'All',
-  q: '', prob: false, sort: { k: 'sd', dir: -1 }, memo: {} };
+  q: '', prob: false, who: '', sort: { k: 'sd', dir: -1 }, memo: {} };
 const PRESETS = [['today', 'Today'], ['y', 'Yesterday'], ['7d', '7 days'], ['1m', '1 month'], ['6m', '6 months']];
 let loadNo = 0, timer = null;
 
@@ -142,6 +144,7 @@ let loadNo = 0, timer = null;
   }
   if (/^\d{4}-\d{2}-\d{2}$/.test(p.date || '')) { D.preset = 'date'; D.date = p.date; }
   if (p.block) D.block = String(p.block).toUpperCase();
+  if (p.who) D.who = String(p.who);
   load();
 })();
 
@@ -181,9 +184,17 @@ async function load(silent) {
   if (D.data && D.to >= D.data.today) timer = setTimeout(() => load(true), 60000);
 }
 
+// Inspector filter: a pick from the list ("NAME (ID)") = that ID only; typed text = part of the name or ID
+function whoMatch(r) {
+  const w = D.who.trim().toLowerCase();
+  if (!w) return true;
+  const m = /\(([^()]+)\)\s*$/.exec(w);
+  if (m) return String(r.id).toLowerCase() === m[1].trim();
+  return (String(r.name) + ' ' + String(r.id)).toLowerCase().indexOf(w) >= 0;
+}
 function recs() {
   return D.data.records.filter(r => (D.block === 'All' || r.block === D.block) && (D.shift === 'All' || r.shift === D.shift) &&
-    (D.sec === 'All' || r.section === D.sec));
+    (D.sec === 'All' || r.section === D.sec) && whoMatch(r));
 }
 
 // ───────── render ─────────
@@ -200,6 +211,13 @@ function render() {
   chips('fShift', [['All', 'All'], ['DAY', 'Day'], ['NIGHT', 'Night']], D.shift, v => { D.shift = v; render(); });
   $('fSec').innerHTML = '<option value="All">All sections</option>' + d.sections.map(s => '<option' + (s === D.sec ? ' selected' : '') + '>' + esc(s) + '</option>').join('');
   $('fSec').onchange = e => { D.sec = e.target.value; render(); };
+  const seen = {};
+  $('whoList').innerHTML = d.records.filter(r => !seen[r.id] && (seen[r.id] = 1)).sort((a, b) => nat(a.name, b.name))
+    .map(r => '<option value="' + esc(r.name + ' (' + r.id + ')') + '">').join('');
+  if ($('fWho').value !== D.who) $('fWho').value = D.who;
+  let whoT;
+  $('fWho').oninput = e => { clearTimeout(whoT); whoT = setTimeout(() => { D.who = e.target.value; render(); }, 250); };
+  $('fWhoX').onclick = () => { D.who = ''; $('fWho').value = ''; render(); };
 
   const l = recs();
   $('period').textContent = 'Shift date ' + (d.from === d.to ? fmtD(d.from) : fmtD(d.from) + ' to ' + fmtD(d.to)) +
@@ -208,7 +226,8 @@ function render() {
   const fin = l.filter(done), over = l.filter(isOver), noIn = l.filter(r => r.flag === 'NO IN' || r.flag === 'NO OUT');
   const out = l.filter(r => r.outNow), od = out.filter(r => r.overdue);
   const people = new Set(l.map(r => r.id));
-  const reg = d.registered.filter(x => (D.block === 'All' || x[1] === D.block) && (D.sec === 'All' || x[2] === D.sec)).length;
+  const reg = d.registered.filter(x => (D.block === 'All' || x[1] === D.block) && (D.sec === 'All' || x[2] === D.sec) &&
+    (!D.who.trim() || l.some(r => r.id === x[0]))).length;
   const avg = fin.length ? Math.round(fin.reduce((a, r) => a + (Number(r.min) || 0), 0) / fin.length) : 0;
   const k = (lb, v, sub, cls) => '<div class="kpi ' + (cls || '') + '"><div class="l">' + lb + '</div><div class="v">' + v + '</div><div class="s">' + sub + '</div></div>';
   $('kpis').innerHTML =
